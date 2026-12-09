@@ -1,0 +1,17 @@
+# Build output
+/build*/
+/dist/
+/out/
+.vs/
+*.user
+
+# Downloaded or locally cloned dependencies (CMake fetches them)
+/third_party/
+
+# Model files are large; export them with tools/export_model.py or take them from a release
+/models/*.onnx
+
+# Python environment and logs for tools/
+/tools/.venv/
+/tools/*.log
+__pycache__/
