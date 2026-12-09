@@ -626,21 +626,21 @@ void testCounter()
         CHECK (counter.load (error), "load missing: %s", error.c_str());
         for (int i = 0; i < 10; ++i)
             counter.countBeat();
-        counter.setPinned (true);
-        counter.countBeat();
-        CHECK (counter.values().total == 10 && counter.values().sinceReset == 11, "pinned counting %llu %llu",
-               (unsigned long long) counter.values().total, (unsigned long long) counter.values().sinceReset);
-        counter.setTotal (12345);
+        CHECK (counter.total() == 10, "counting %llu", (unsigned long long) counter.total());
         CHECK (counter.save (error), "save: %s", error.c_str());
     }
     {
         bt::BeatCounter counter (file);
         CHECK (counter.load (error), "reload: %s", error.c_str());
-        const auto v = counter.values();
-        CHECK (v.total == 12345 && v.sinceReset == 11 && v.pinned, "round trip %llu %llu %d",
-               (unsigned long long) v.total, (unsigned long long) v.sinceReset, (int) v.pinned);
-        counter.resetSinceReset();
-        CHECK (counter.values().sinceReset == 0, "reset");
+        CHECK (counter.total() == 10, "round trip %llu", (unsigned long long) counter.total());
+    }
+    {
+        // A file from an older version: extra lines are ignored, and a pinned total counts on.
+        std::ofstream (file) << "total=500\nsinceReset=7\npinned=1\n";
+        bt::BeatCounter counter (file);
+        CHECK (counter.load (error), "old file: %s", error.c_str());
+        counter.countBeat();
+        CHECK (counter.total() == 501, "old file %llu", (unsigned long long) counter.total());
     }
     std::filesystem::remove_all (dir);
 }

@@ -14,7 +14,7 @@ bool BeatCounter::load (std::string& error)
     std::error_code ec;
     if (! std::filesystem::exists (path, ec))
     {
-        v = {};
+        count = 0;
         dirty = false;
         return true;
     }
@@ -26,37 +26,30 @@ bool BeatCounter::load (std::string& error)
         return false;
     }
 
-    Values loaded;
+    uint64_t loaded = 0;
     std::string line;
     while (std::getline (in, line))
     {
         const auto eq = line.find ('=');
-        if (eq == std::string::npos)
+        if (eq == std::string::npos || line.substr (0, eq) != "total")
             continue;
-        const std::string key = line.substr (0, eq);
         const std::string value = line.substr (eq + 1);
         uint64_t number = 0;
         const auto [end, err] = std::from_chars (value.data(), value.data() + value.size(), number);
-        if (err != std::errc())
-            continue;
-        if (key == "total")
-            loaded.total = number;
-        else if (key == "sinceReset")
-            loaded.sinceReset = number;
-        else if (key == "pinned")
-            loaded.pinned = number != 0;
+        if (err == std::errc())
+            loaded = number;
     }
-    v = loaded;
+    count = loaded;
     dirty = false;
     return true;
 }
 
 bool BeatCounter::save (std::string& error)
 {
-    Values snapshot;
+    uint64_t snapshot = 0;
     {
         std::lock_guard g (lock);
-        snapshot = v;
+        snapshot = count;
         dirty = false;
     }
 
@@ -65,9 +58,7 @@ bool BeatCounter::save (std::string& error)
     const auto temp = std::filesystem::path (path).concat (".tmp");
     {
         std::ofstream out (temp, std::ios::trunc);
-        out << "total=" << snapshot.total << "\n"
-            << "sinceReset=" << snapshot.sinceReset << "\n"
-            << "pinned=" << (snapshot.pinned ? 1 : 0) << "\n";
+        out << "total=" << snapshot << '\n';
         if (! out)
         {
             error = "Cannot write " + temp.string();
@@ -100,36 +91,13 @@ bool BeatCounter::saveIfDirty (std::string& error)
 void BeatCounter::countBeat()
 {
     std::lock_guard g (lock);
-    if (! v.pinned)
-        ++v.total;
-    ++v.sinceReset;
+    ++count;
     dirty = true;
 }
 
-void BeatCounter::setTotal (uint64_t total)
+uint64_t BeatCounter::total() const
 {
     std::lock_guard g (lock);
-    v.total = total;
-    dirty = true;
-}
-
-void BeatCounter::resetSinceReset()
-{
-    std::lock_guard g (lock);
-    v.sinceReset = 0;
-    dirty = true;
-}
-
-void BeatCounter::setPinned (bool pinned)
-{
-    std::lock_guard g (lock);
-    v.pinned = pinned;
-    dirty = true;
-}
-
-BeatCounter::Values BeatCounter::values() const
-{
-    std::lock_guard g (lock);
-    return v;
+    return count;
 }
 } // namespace bt

@@ -35,7 +35,8 @@ void Engine::start()
     analysis.startThread (juce::Thread::Priority::high);
     dispatcher.start();
     settings.tree.addListener (this);
-    startTimer (10000); // save the counter every 10 s when it changed
+    audio.deviceManager.addChangeListener (this);
+    startTimer (1000); // saves changed settings within a second, the counter every 10 s
 }
 
 void Engine::shutdown()
@@ -46,6 +47,7 @@ void Engine::shutdown()
 
     stopTimer();
     settings.tree.removeListener (this);
+    audio.deviceManager.removeChangeListener (this);
     dispatcher.stop();
     analysis.stopThread (4000);
     if (auto state = audio.deviceManager.createStateXml())
@@ -59,8 +61,23 @@ void Engine::shutdown()
 
 void Engine::timerCallback()
 {
-    std::string error;
-    counter.saveIfDirty (error);
+    if (settingsDirty)
+    {
+        settingsDirty = false;
+        settings.save();
+    }
+    if (++ticks % 10 == 0)
+    {
+        std::string error;
+        counter.saveIfDirty (error);
+    }
+}
+
+void Engine::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    auto state = audio.deviceManager.createStateXml();
+    settings.setAudioDeviceState (state.get());
+    settingsDirty = true;
 }
 
 juce::File Engine::modelFile() const
@@ -76,8 +93,10 @@ void Engine::perform (Action action)
     {
         case Action::Tap: clock.tap (now); break;
         case Action::Resync: clock.resync (now); break;
-        case Action::Half: clock.setMultiplier (now, clock.state (now).multiplier * 0.5); break;
-        case Action::Double: clock.setMultiplier (now, clock.state (now).multiplier * 2.0); break;
+        // Half and double toggle: pressing the active one returns to the detected tempo,
+        // pressing the other switches straight to it (never x4 or 1/4).
+        case Action::Half: clock.setMultiplier (now, clock.state (now).multiplier < 1.0 ? 1.0 : 0.5); break;
+        case Action::Double: clock.setMultiplier (now, clock.state (now).multiplier > 1.0 ? 1.0 : 2.0); break;
         case Action::Hold: clock.setHold (! clock.state (now).hold); break;
         case Action::NudgeBack: clock.nudge (now, -0.010); break;
         case Action::NudgeForward: clock.nudge (now, 0.010); break;
@@ -92,6 +111,12 @@ void Engine::setManualBpm (double bpm)
 
 void Engine::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& p)
 {
+    settingsDirty = true;
+    // Window and display settings are read by the UI directly; nothing to apply here.
+    for (const auto* displayOnly : { &ids::windowState, &ids::showStats, &ids::wholeBpm, &ids::fontStyle, &ids::lockSize,
+                                     &ids::keepOnTop, &ids::chaserPattern, &ids::mainColour, &ids::highlightColour })
+        if (p == *displayOnly)
+            return;
     if (p == ids::midiOutDevice || p == ids::midiInDevice || p == ids::midiClock || p == ids::midiStartStop
         || p == ids::midiBeatNotes || p == ids::midiChannel || p == ids::midiBeatNote || p == ids::midiDownbeatNote
         || p.toString().startsWith ("map"))

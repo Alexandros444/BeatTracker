@@ -110,6 +110,48 @@ juce::PropertyComponent* slider (Settings& s, const juce::Identifier& id, const 
     return new SuffixSlider (s.value (id), name, min, max, step, suffix);
 }
 
+// A whole number typed into a box (digits only), kept within [min, max] when committed.
+class NumberProperty : public juce::PropertyComponent, private juce::Value::Listener
+{
+public:
+    NumberProperty (const juce::Value& v, const juce::String& name, int minValue, int maxValue)
+        : juce::PropertyComponent (name), value (v), min (minValue), max (maxValue)
+    {
+        editor.setInputRestrictions (juce::String (maxValue).length(), "0123456789");
+        editor.setJustification (juce::Justification::centredLeft);
+        editor.onReturnKey = [this] { commit(); };
+        editor.onFocusLost = [this] { commit(); };
+        editor.onEscapeKey = [this] { refresh(); };
+        addAndMakeVisible (editor);
+        value.addListener (this);
+        refresh();
+    }
+
+    ~NumberProperty() override { value.removeListener (this); }
+
+    void refresh() override { editor.setText (juce::String ((int) value.getValue()), juce::dontSendNotification); }
+
+private:
+    void commit()
+    {
+        const auto typed = editor.getText();
+        if (typed.isNotEmpty())
+            value = juce::jlimit (min, max, typed.getIntValue());
+        refresh(); // shows the stored number, e.g. after clamping or an empty box
+    }
+
+    void valueChanged (juce::Value&) override { refresh(); }
+
+    juce::Value value;
+    juce::TextEditor editor;
+    int min, max;
+};
+
+juce::PropertyComponent* number (Settings& s, const juce::Identifier& id, const juce::String& name, int min, int max)
+{
+    return new NumberProperty (s.value (id), name, min, max);
+}
+
 juce::PropertyComponent* toggle (Settings& s, const juce::Identifier& id, const juce::String& name)
 {
     return new juce::BooleanPropertyComponent (s.value (id), name, "On");
@@ -243,7 +285,7 @@ juce::Component* SettingsComponent::makeOutputsPage()
     page->panel.addSection ("OSC output", {
         toggle (s, ids::oscOutEnabled, "OSC output"),
         text (s, ids::oscHost, "Host / IP address"),
-        slider (s, ids::oscPort, "Port", 1.0, 65535.0, 1.0),
+        number (s, ids::oscPort, "Port", 1, 65535),
         text (s, ids::oscPrefix, "Address prefix"),
         toggle (s, ids::oscSendPhase, "Send phase continuously"),
     });
@@ -261,7 +303,7 @@ juce::Component* SettingsComponent::makeControlPage()
     page->panel.addSection ("MIDI control", mappings);
     page->panel.addSection ("OSC input", {
         toggle (s, ids::oscInEnabled, "OSC input"),
-        slider (s, ids::oscInPort, "Listen on port", 1.0, 65535.0, 1.0),
+        number (s, ids::oscInPort, "Listen on port", 1, 65535),
     });
     return page;
 }

@@ -13,19 +13,20 @@ https://aka.ms/vs/17/release/vc_redist.x64.exe.
 
 ## Run
 
-`BeatTracker.exe` (in a build: `build\BeatTracker_artefacts\Release\BeatTracker.exe`). Pick your audio input with the gear icon (Preferences > Audio). The window has no title bar: drag its background to move it. It shows the BPM, the input level, a SYNC button (makes the nearest beat the downbeat) and 1/2 / TAP / x2; the four window edges light up on beats 1 to 4 (top, right, bottom, left). The (i) icon shows statistics (status, confidence, beat counter and more controls). Right-click anywhere for every control, including Lock window size (on by default; unlock it to resize from the window edges), Minimise and Quit.
+`BeatTracker.exe` (in a build: `build\BeatTracker_artefacts\Release\BeatTracker.exe`). Pick your audio input with the gear icon (Preferences > Audio). The window has no title bar: drag its background to move it. It shows the BPM, the input level, a SYNC button (makes the nearest beat the downbeat) and 1/2 / TAP / x2 (1/2 and x2 switch on and off: x2 at 100 BPM gives 200, pressed again back to 100; pressing one while the other is on switches over); the four window edges light up on beats 1 to 4 (top, right, bottom, left). The (i) icon shows statistics (status, confidence, beat counter and more controls). Right-click anywhere for every control, including Lock window size (on by default; unlock it to resize from the window edges), Minimise and Quit.
 
 | Key | Action |
 | --- | --- |
 | Space | Tap tempo |
-| H / D | Half / double tempo |
+| H / D | Half / double tempo on or off |
 | R | Resync: the nearest beat becomes the downbeat |
 | F | Hold (freeze tempo, ignore audio) |
 | Left / Right | Nudge the beat 10 ms earlier / later |
 | L / T / I / S | Link on/off, keep on top, statistics, preferences |
 
-Settings, the window position and the beat counter are kept in `%APPDATA%\BeatTracker\`. The counter is the
-plain-text file `counter.txt` (`total`, `sinceReset`, `pinned`); you can also pin, edit and reset it in the window.
+Settings and the window position and size are kept in `%APPDATA%\BeatTracker\settings.xml`, saved within a second
+of any change, so they carry over to the next start. The total beat count is the plain-text file `counter.txt`
+(`total=...`), saved every 10 seconds and on exit.
 
 ## Features
 
@@ -47,7 +48,7 @@ plain-text file `counter.txt` (`total`, `sinceReset`, `pinned`); you can also pi
   `/confidence f`, optional `/phase f` 30 times a second.
 - OSC in: `/tap`, `/resync`, `/half`, `/double`, `/hold`, `/nudgeback`, `/nudgeforward`, `/bpm f`.
 - Metronome click on the audio output.
-- Local beat counter: total (pinnable) and since-reset.
+- Local total beat counter.
 
 ## Build
 

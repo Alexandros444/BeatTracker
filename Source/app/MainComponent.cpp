@@ -122,11 +122,8 @@ MainComponent::MainComponent (Engine& e) : engine (e)
     multiplierLabel.setJustificationType (juce::Justification::centredRight);
     detailLabel.setFont (juce::FontOptions (12.0f));
     detailLabel.setColour (juce::Label::textColourId, juce::Colours::grey);
-    for (auto* l : { &totalLabel, &sinceResetLabel })
-    {
-        l->setColour (juce::Label::textColourId, juce::Colours::lightgrey);
-    }
-    for (auto* l : { &multiplierLabel, &statusLabel, &detailLabel, &totalLabel, &sinceResetLabel })
+    totalLabel.setColour (juce::Label::textColourId, juce::Colours::lightgrey);
+    for (auto* l : { &multiplierLabel, &statusLabel, &detailLabel, &totalLabel })
     {
         l->setInterceptsMouseClicks (false, false); // right-click anywhere opens the menu
         addAndMakeVisible (l);
@@ -140,17 +137,14 @@ MainComponent::MainComponent (Engine& e) : engine (e)
     addAndMakeVisible (confidence);
 
     styleButton (tapButton, "Tap the tempo (Space)");
-    styleButton (halfButton, "Half tempo (H)");
-    styleButton (doubleButton, "Double tempo (D)");
+    styleButton (halfButton, "Half tempo; press again for the detected tempo (H)");
+    styleButton (doubleButton, "Double tempo; press again for the detected tempo (D)");
     styleButton (syncButton, "Sync: make the nearest beat the downbeat (R)");
     styleButton (holdButton, "Freeze the tempo and ignore the audio (F)");
     styleButton (nudgeBackButton, "Nudge the beat 10 ms earlier (Left arrow)");
     styleButton (nudgeForwardButton, "Nudge the beat 10 ms later (Right arrow)");
     styleButton (linkButton, "Ableton Link on/off (L)");
     styleButton (topButton, "Keep this window on top (T)");
-    styleButton (pinButton, "Pin the total: it stops counting until unpinned");
-    styleButton (editButton, "Set the total beat count");
-    styleButton (resetButton, "Reset the since-reset count");
 
     statsButton.setShape (infoIcon(), false, true, false);
     statsButton.setOnColours (juce::Colours::white, juce::Colours::white, juce::Colours::lightgrey);
@@ -168,9 +162,6 @@ MainComponent::MainComponent (Engine& e) : engine (e)
     holdButton.onClick = [this] { engine.perform (Action::Hold); };
     statsButton.onClick = [this] { showStats = ! (bool) showStats.getValue(); };
     settingsButton.onClick = [this] { openSettings(); };
-    editButton.onClick = [this] { editTotal(); };
-    resetButton.onClick = [this] { engine.counter.resetSinceReset(); };
-    pinButton.onClick = [this] { engine.counter.setPinned (! engine.counter.values().pinned); };
 
     for (auto* b : { &linkButton, &topButton })
         b->setClickingTogglesState (true);
@@ -225,8 +216,7 @@ void MainComponent::applyFonts()
     multiplierLabel.setFont (font (17.0f));
     bpmDisplay.setFont (font (100.0f));
     statusLabel.setFont (font (15.0f));
-    for (auto* l : { &totalLabel, &sinceResetLabel })
-        l->setFont (font (14.0f));
+    totalLabel.setFont (font (14.0f));
     level.font = confidence.font = font (11.0f);
     resized();        // the BPM size depends on the font
     repaint();        // buttons pick up the look's font when they redraw
@@ -254,9 +244,9 @@ void MainComponent::valueChanged (juce::Value& v)
 
 void MainComponent::updateStatsVisibility()
 {
-    for (auto* c : std::initializer_list<juce::Component*> { &statusLabel, &detailLabel, &totalLabel, &sinceResetLabel, &confidence,
+    for (auto* c : std::initializer_list<juce::Component*> { &statusLabel, &detailLabel, &totalLabel, &confidence,
                                                               &holdButton, &nudgeBackButton, &nudgeForwardButton,
-                                                              &linkButton, &topButton, &pinButton, &editButton, &resetButton })
+                                                              &linkButton, &topButton })
         c->setVisible (statsShown);
     statsButton.setToggleState (statsShown, juce::dontSendNotification);
     resized();
@@ -334,25 +324,6 @@ void MainComponent::showMenu()
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
 }
 
-void MainComponent::editTotal()
-{
-    totalEditor = std::make_unique<juce::AlertWindow> ("Total beats", "Set the total beat count:", juce::MessageBoxIconType::NoIcon, this);
-    totalEditor->addTextEditor ("total", juce::String ((juce::int64) engine.counter.values().total));
-    totalEditor->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    totalEditor->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    totalEditor->enterModalState (true, juce::ModalCallbackFunction::create ([this] (int result) {
-        if (result == 1 && totalEditor != nullptr)
-        {
-            const auto text = totalEditor->getTextEditorContents ("total").retainCharacters ("0123456789");
-            if (text.isNotEmpty())
-                engine.counter.setTotal ((uint64_t) text.getLargeIntValue());
-        }
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] {
-            if (safe != nullptr)
-                safe->totalEditor.reset();
-        });
-    }), false);
-}
 
 bool MainComponent::keyPressed (const juce::KeyPress& key)
 {
@@ -392,6 +363,8 @@ void MainComponent::timerCallback()
     levelDisplay = juce::jmax (engine.audio.takePeakLevel(), levelDisplay * 0.85f);
     level.repaint();
     holdButton.setToggleState (state.hold, juce::dontSendNotification);
+    halfButton.setToggleState (state.multiplier < 1.0, juce::dontSendNotification);
+    doubleButton.setToggleState (state.multiplier > 1.0, juce::dontSendNotification);
 
     if (! statsShown)
         return;
@@ -427,10 +400,7 @@ void MainComponent::timerCallback()
     confidence.label = "CONFIDENCE " + juce::String (juce::roundToInt (state.confidence * 100.0)) + "%";
     confidence.repaint();
 
-    const auto counter = engine.counter.values();
-    totalLabel.setText ("Total beats  " + withSeparators (counter.total), juce::dontSendNotification);
-    sinceResetLabel.setText ("Since reset  " + withSeparators (counter.sinceReset), juce::dontSendNotification);
-    pinButton.setToggleState (counter.pinned, juce::dontSendNotification);
+    totalLabel.setText ("Total beats  " + withSeparators (engine.counter.total()), juce::dontSendNotification);
 }
 
 void MainComponent::resized()
@@ -461,15 +431,7 @@ void MainComponent::resized()
         }
         stats.removeFromTop (8);
 
-        row = stats.removeFromTop (26);
-        editButton.setBounds (row.removeFromRight (54));
-        row.removeFromRight (4);
-        pinButton.setBounds (row.removeFromRight (54));
-        totalLabel.setBounds (row);
-        stats.removeFromTop (4);
-        row = stats.removeFromTop (26);
-        resetButton.setBounds (row.removeFromRight (112));
-        sinceResetLabel.setBounds (row);
+        totalLabel.setBounds (stats.removeFromTop (26));
     }
 
     auto buttons = r.removeFromBottom (34);

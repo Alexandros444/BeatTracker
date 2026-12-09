@@ -73,12 +73,26 @@ private:
             setVisible (true);
             if (auto* content = getContentComponent())
                 content->grabKeyboardFocus();
+            restored = true;
         }
 
         ~MainWindow() override
         {
             lockSize.removeListener (this);
             engine.settings.tree.setProperty (ids::windowState, getWindowStateAsString(), nullptr);
+        }
+
+        // Position and size go into the settings as they change (saved within a second).
+        void moved() override
+        {
+            juce::DocumentWindow::moved();
+            rememberState();
+        }
+
+        void resized() override
+        {
+            juce::DocumentWindow::resized();
+            rememberState();
         }
 
         juce::BorderSize<int> getBorderThickness() const override { return juce::BorderSize<int> (6); }
@@ -95,8 +109,15 @@ private:
             setResizable (! (bool) lockSize.getValue(), false);
         }
 
+        void rememberState()
+        {
+            if (restored && ! isMinimised())
+                engine.settings.tree.setProperty (ids::windowState, getWindowStateAsString(), nullptr);
+        }
+
         Engine& engine;
         juce::Value lockSize;
+        bool restored = false; // ignore the moves and resizes made while setting up
     };
 
     SharpLookAndFeel look; // declared first: outlives the windows

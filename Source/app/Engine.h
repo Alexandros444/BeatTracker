@@ -11,7 +11,7 @@
 #include "Settings.h"
 
 // Owns every part of the app and keeps them in step with the settings.
-class Engine : private juce::ValueTree::Listener, private juce::Timer
+class Engine : private juce::ValueTree::Listener, private juce::Timer, private juce::ChangeListener
 {
 public:
     Engine();
@@ -45,10 +45,13 @@ public:
 private:
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& property) override;
     void timerCallback() override;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override; // audio device changed
     void applyAll();
     void applyAnalysis();
     void applyMidi();
     void applyOsc();
 
     bool stopped = false;
+    bool settingsDirty = false; // saved on the next timer tick, so changes survive a crash or a kill
+    int ticks = 0;
 };

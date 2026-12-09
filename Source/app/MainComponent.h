@@ -66,13 +66,12 @@ private:
     void updateStatsVisibility();
     void applyFonts();
     void showMenu();
-    void editTotal();
     void styleButton (juce::Button& b, const juce::String& tip);
 
     static constexpr int baseWidth = 400;
     static constexpr int baseHeight = 310;    // default size
     static constexpr int smallestHeight = 200;
-    static constexpr int statsHeight = 168;
+    static constexpr int statsHeight = 126;
 
     Engine& engine;
     DisplayLookAndFeel look; // before the children that use it
@@ -87,16 +86,15 @@ private:
     juce::ShapeButton settingsButton { "Settings", juce::Colours::grey, juce::Colours::white, juce::Colours::lightgrey };
 
     // Statistics panel
-    juce::Label statusLabel, detailLabel, totalLabel, sinceResetLabel;
+    juce::Label statusLabel, detailLabel, totalLabel;
     Meter confidence;
     juce::TextButton holdButton { "HOLD" }, nudgeBackButton { "<" }, nudgeForwardButton { ">" },
-        linkButton { "LINK" }, topButton { "ON TOP" }, pinButton { "PIN" }, editButton { "EDIT" }, resetButton { "RESET" };
+        linkButton { "LINK" }, topButton { "ON TOP" };
 
     juce::Value showStats, wholeBpm, fontStyle;
     juce::ComponentDragger windowDragger;
     float levelDisplay = 0.0f;
     bool statsShown = false;
     std::unique_ptr<SettingsWindow> settingsWindow;
-    std::unique_ptr<juce::AlertWindow> totalEditor;
     juce::TooltipWindow tooltips { this };
 };
