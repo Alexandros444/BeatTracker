@@ -71,6 +71,7 @@ void Settings::applyDefaults()
     setDefault (ids::keepOnTop, false);
     setDefault (ids::showStats, false);
     setDefault (ids::wholeBpm, false);
+    setDefault (ids::fontStyle, "techno");
     setDefault (ids::lockSize, true);
     setDefault (ids::windowState, "");
     setDefault (ids::countOnlyWhenLocked, true);

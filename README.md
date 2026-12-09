@@ -13,7 +13,7 @@ https://aka.ms/vs/17/release/vc_redist.x64.exe.
 
 ## Run
 
-`BeatTracker.exe` (in a build: `build\BeatTracker_artefacts\Release\BeatTracker.exe`). Pick your audio input with the gear icon (Preferences > Audio). The window has no title bar: drag its background to move it. It shows the BPM, the input level and 1/2 / TAP / x2; the four window edges light up on beats 1 to 4 (top, right, bottom, left). The (i) icon shows statistics (status, confidence, beat counter and more controls). Right-click anywhere for every control, including Lock window size (on by default; unlock it to resize from the window edges), Minimise and Quit.
+`BeatTracker.exe` (in a build: `build\BeatTracker_artefacts\Release\BeatTracker.exe`). Pick your audio input with the gear icon (Preferences > Audio). The window has no title bar: drag its background to move it. It shows the BPM, the input level, a SYNC button (makes the nearest beat the downbeat) and 1/2 / TAP / x2; the four window edges light up on beats 1 to 4 (top, right, bottom, left). The (i) icon shows statistics (status, confidence, beat counter and more controls). Right-click anywhere for every control, including Lock window size (on by default; unlock it to resize from the window edges), Minimise and Quit.
 
 | Key | Action |
 | --- | --- |
@@ -39,7 +39,7 @@ plain-text file `counter.txt` (`total`, `sinceReset`, `pinned`); you can also pi
   When it steadily hears a different tempo than the 6 s window, it takes over until both agree, so a sudden tempo
   change is followed sooner (in the test: 6.0 s to 4.8 s with Balanced). Same-tempo disagreements (off-beats) are ignored.
 - Beat display on the window edges with patterns (Four Beat, Chase, Bounce, Fill, Flash, Downbeat, Pulse) and your
-  own colours; keep on top; optional whole-number BPM.
+  own colours; keep on top; optional whole-number BPM; Normal, Techno or Minimal font (right-click > Font).
 - Ableton Link (tempo and bar phase, optional start/stop sync).
 - MIDI out: 24 ppq clock, start/stop, a note on every beat (separate downbeat note).
 - MIDI in: map Tap, Resync, Half, Double, Hold and Nudge to notes or CCs with MIDI learn.

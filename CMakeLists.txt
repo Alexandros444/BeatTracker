@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(BeatTracker VERSION 0.1.0 LANGUAGES C CXX)
+project(BeatTracker VERSION 0.1.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -132,6 +132,11 @@ target_sources(BeatTracker PRIVATE
     Source/app/SettingsComponent.cpp)
 target_include_directories(BeatTracker PRIVATE Source/app)
 
+# Display fonts (SIL OFL 1.1): "BT Techno" (renamed Orbitron Bold) and Outfit Light.
+juce_add_binary_data(BeatTrackerData SOURCES
+    Resources/fonts/BTTechno.ttf
+    Resources/fonts/Outfit-Light.ttf)
+
 # Link brings in standalone asio and <windows.h>; keep that to its own file.
 set_source_files_properties(Source/app/LinkSync.cpp PROPERTIES
     COMPILE_DEFINITIONS "_WIN32_WINNT=0x0A00;WIN32_LEAN_AND_MEAN"
@@ -147,6 +152,7 @@ target_compile_definitions(BeatTracker PRIVATE
 target_link_libraries(BeatTracker
     PRIVATE
         beat_core
+        BeatTrackerData
         Ableton::Link
         juce::juce_audio_utils
         juce::juce_osc

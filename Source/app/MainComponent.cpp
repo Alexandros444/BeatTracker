@@ -47,30 +47,86 @@ void Meter::paint (juce::Graphics& g)
     if (label.isNotEmpty())
     {
         g.setColour (juce::Colours::white.withAlpha (0.85f));
-        g.setFont (juce::FontOptions (11.0f));
+        g.setFont (font);
         g.drawText (label, getLocalBounds().reduced (6, 0), juce::Justification::centredLeft);
     }
 }
 
+void BigText::setText (const juce::String& newText)
+{
+    if (newText != text)
+    {
+        text = newText;
+        repaint();
+    }
+}
+
+void BigText::setTextColour (juce::Colour newColour)
+{
+    if (newColour != colour)
+    {
+        colour = newColour;
+        repaint();
+    }
+}
+
+void BigText::setFont (const juce::FontOptions& newFont)
+{
+    font = newFont.withHeight (100.0f); // outlines are scaled to fit when painting
+    repaint();
+}
+
+void BigText::setWidest (const juce::String& newWidest)
+{
+    if (newWidest != widest)
+    {
+        widest = newWidest;
+        repaint();
+    }
+}
+
+juce::Path BigText::outline (const juce::String& s) const
+{
+    juce::GlyphArrangement glyphs;
+    glyphs.addLineOfText (juce::Font (font), s, 0.0f, 0.0f);
+    juce::Path p;
+    glyphs.createPath (p);
+    return p;
+}
+
+void BigText::paint (juce::Graphics& g)
+{
+    const auto reference = outline (widest).getBounds();
+    auto path = outline (text);
+    const auto area = getLocalBounds().toFloat();
+    if (reference.isEmpty() || path.isEmpty() || area.isEmpty())
+        return;
+    const float scale = juce::jmin (area.getHeight() * 0.94f / reference.getHeight(), area.getWidth() * 0.96f / reference.getWidth());
+    // Centred by its own width, but vertically by the reference, so the digits don't jump.
+    path.applyTransform (juce::AffineTransform::translation (-path.getBounds().getCentreX(), -reference.getCentreY())
+                             .scaled (scale)
+                             .translated (area.getCentre()));
+    g.setColour (colour);
+    g.fillPath (path);
+}
+
 MainComponent::MainComponent (Engine& e) : engine (e)
 {
+    setLookAndFeel (&look);
     setWantsKeyboardFocus (true);
     addAndMakeVisible (chaser);
 
-    bpmLabel.setJustificationType (juce::Justification::centred);
-    bpmLabel.setColour (juce::Label::textColourId, juce::Colours::white);
-    multiplierLabel.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+    bpmDisplay.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (bpmDisplay);
     multiplierLabel.setColour (juce::Label::textColourId, juce::Colour (0xffffb000));
     multiplierLabel.setJustificationType (juce::Justification::centredRight);
-    statusLabel.setFont (juce::FontOptions (15.0f, juce::Font::bold));
     detailLabel.setFont (juce::FontOptions (12.0f));
     detailLabel.setColour (juce::Label::textColourId, juce::Colours::grey);
     for (auto* l : { &totalLabel, &sinceResetLabel })
     {
-        l->setFont (juce::FontOptions (14.0f));
         l->setColour (juce::Label::textColourId, juce::Colours::lightgrey);
     }
-    for (auto* l : { &bpmLabel, &multiplierLabel, &statusLabel, &detailLabel, &totalLabel, &sinceResetLabel })
+    for (auto* l : { &multiplierLabel, &statusLabel, &detailLabel, &totalLabel, &sinceResetLabel })
     {
         l->setInterceptsMouseClicks (false, false); // right-click anywhere opens the menu
         addAndMakeVisible (l);
@@ -86,8 +142,8 @@ MainComponent::MainComponent (Engine& e) : engine (e)
     styleButton (tapButton, "Tap the tempo (Space)");
     styleButton (halfButton, "Half tempo (H)");
     styleButton (doubleButton, "Double tempo (D)");
+    styleButton (syncButton, "Sync: make the nearest beat the downbeat (R)");
     styleButton (holdButton, "Freeze the tempo and ignore the audio (F)");
-    styleButton (resyncButton, "Make the nearest beat the downbeat (R)");
     styleButton (nudgeBackButton, "Nudge the beat 10 ms earlier (Left arrow)");
     styleButton (nudgeForwardButton, "Nudge the beat 10 ms later (Right arrow)");
     styleButton (linkButton, "Ableton Link on/off (L)");
@@ -106,7 +162,7 @@ MainComponent::MainComponent (Engine& e) : engine (e)
     tapButton.onClick = [this] { engine.perform (Action::Tap); };
     halfButton.onClick = [this] { engine.perform (Action::Half); };
     doubleButton.onClick = [this] { engine.perform (Action::Double); };
-    resyncButton.onClick = [this] { engine.perform (Action::Resync); };
+    syncButton.onClick = [this] { engine.perform (Action::Resync); };
     nudgeBackButton.onClick = [this] { engine.perform (Action::NudgeBack); };
     nudgeForwardButton.onClick = [this] { engine.perform (Action::NudgeForward); };
     holdButton.onClick = [this] { engine.perform (Action::Hold); };
@@ -124,6 +180,9 @@ MainComponent::MainComponent (Engine& e) : engine (e)
     showStats.referTo (engine.settings.value (ids::showStats));
     wholeBpm.referTo (engine.settings.value (ids::wholeBpm));
     showStats.addListener (this);
+    fontStyle.referTo (engine.settings.value (ids::fontStyle));
+    fontStyle.addListener (this);
+    applyFonts();
 
     statsShown = (bool) showStats.getValue();
     setSize (baseWidth, baseHeight + (statsShown ? statsHeight : 0));
@@ -134,6 +193,19 @@ MainComponent::MainComponent (Engine& e) : engine (e)
 MainComponent::~MainComponent()
 {
     showStats.removeListener (this);
+    fontStyle.removeListener (this);
+    setLookAndFeel (nullptr);
+}
+
+int MainComponent::minimumHeight() const
+{
+    return smallestHeight + (statsShown ? statsHeight : 0);
+}
+
+void MainComponent::updateResizeLimits (int minHeight)
+{
+    if (auto* window = dynamic_cast<juce::ResizableWindow*> (getTopLevelComponent()))
+        window->setResizeLimits (minimumWidth, minHeight, 4000, 3000);
 }
 
 void MainComponent::styleButton (juce::Button& b, const juce::String& tip)
@@ -145,21 +217,45 @@ void MainComponent::styleButton (juce::Button& b, const juce::String& tip)
     addAndMakeVisible (b);
 }
 
-void MainComponent::valueChanged (juce::Value&)
+void MainComponent::applyFonts()
 {
+    const auto style = fontStyle.getValue().toString();
+    look.style = style;
+    auto font = [&style] (float height) { return SharpLookAndFeel::displayFont (style, height); };
+    multiplierLabel.setFont (font (17.0f));
+    bpmDisplay.setFont (font (100.0f));
+    statusLabel.setFont (font (15.0f));
+    for (auto* l : { &totalLabel, &sinceResetLabel })
+        l->setFont (font (14.0f));
+    level.font = confidence.font = font (11.0f);
+    resized();        // the BPM size depends on the font
+    repaint();        // buttons pick up the look's font when they redraw
+}
+
+void MainComponent::valueChanged (juce::Value& v)
+{
+    if (v.refersToSameSourceAs (fontStyle))
+    {
+        applyFonts();
+        return;
+    }
     const bool show = (bool) showStats.getValue();
     if (show == statsShown)
         return;
+    // Grow or shrink the window by the panel, keeping the rest as it is. The limit is
+    // lowered before shrinking and raised after growing, so it never blocks the change.
+    const int before = minimumHeight();
     statsShown = show;
-    // Grow or shrink the window by the panel, keeping the rest as it is.
-    setSize (getWidth(), juce::jmax (120, getHeight() + (show ? statsHeight : -statsHeight)));
+    updateResizeLimits (juce::jmin (before, minimumHeight()));
+    setSize (getWidth(), getHeight() + (show ? statsHeight : -statsHeight));
+    updateResizeLimits (minimumHeight());
     updateStatsVisibility();
 }
 
 void MainComponent::updateStatsVisibility()
 {
     for (auto* c : std::initializer_list<juce::Component*> { &statusLabel, &detailLabel, &totalLabel, &sinceResetLabel, &confidence,
-                                                              &holdButton, &resyncButton, &nudgeBackButton, &nudgeForwardButton,
+                                                              &holdButton, &nudgeBackButton, &nudgeForwardButton,
                                                               &linkButton, &topButton, &pinButton, &editButton, &resetButton })
         c->setVisible (statsShown);
     statsButton.setToggleState (statsShown, juce::dontSendNotification);
@@ -219,6 +315,14 @@ void MainComponent::showMenu()
                            [this, v] { engine.settings.tree.setProperty (ids::tempoStability, v, nullptr); });
     }
     menu.addSubMenu ("Tempo stability", stability);
+    juce::PopupMenu fonts;
+    for (const auto& [value, name] : { std::pair { "normal", "Normal" }, std::pair { "techno", "Techno" }, std::pair { "minimal", "Minimal" } })
+    {
+        const auto v = juce::String (value);
+        fonts.addItem (name, true, fontStyle.getValue().toString() == v,
+                       [this, v] { engine.settings.tree.setProperty (ids::fontStyle, v, nullptr); });
+    }
+    menu.addSubMenu ("Font", fonts);
     menu.addSeparator();
     menu.addItem ("Preferences...  (S)", [this] { openSettings(); });
     menu.addSeparator();
@@ -277,8 +381,9 @@ void MainComponent::timerCallback()
     juce::String bpmText = "---";
     if (state.running)
         bpmText = (bool) wholeBpm.getValue() ? juce::String (juce::roundToInt (state.bpm)) : juce::String (state.bpm, 1);
-    bpmLabel.setText (bpmText, juce::dontSendNotification);
-    bpmLabel.setColour (juce::Label::textColourId, state.locked || state.hold ? juce::Colours::white : juce::Colours::grey);
+    bpmDisplay.setWidest ((bool) wholeBpm.getValue() ? "888" : "888.8");
+    bpmDisplay.setText (bpmText);
+    bpmDisplay.setTextColour (state.locked || state.hold ? juce::Colours::white : juce::Colours::grey);
     multiplierLabel.setText (state.multiplier == 1.0 ? juce::String()
                                                      : (state.multiplier > 1.0 ? "x" + juce::String ((int) state.multiplier)
                                                                                : "1/" + juce::String ((int) std::lround (1.0 / state.multiplier))),
@@ -346,9 +451,9 @@ void MainComponent::resized()
         stats.removeFromTop (6);
 
         row = stats.removeFromTop (28);
-        const juce::Array<juce::Button*> controls { &holdButton, &resyncButton, &nudgeBackButton, &nudgeForwardButton, &linkButton, &topButton };
-        const int weights[] = { 3, 4, 1, 1, 3, 3 };
-        const int unit = (row.getWidth() - 4 * (controls.size() - 1)) / 15;
+        const juce::Array<juce::Button*> controls { &holdButton, &nudgeBackButton, &nudgeForwardButton, &linkButton, &topButton };
+        const int weights[] = { 3, 1, 1, 3, 3 };
+        const int unit = (row.getWidth() - 4 * (controls.size() - 1)) / 11;
         for (int i = 0; i < controls.size(); ++i)
         {
             controls[i]->setBounds (row.removeFromLeft (i == controls.size() - 1 ? row.getWidth() : unit * weights[i]));
@@ -375,9 +480,11 @@ void MainComponent::resized()
     tapButton.setBounds (buttons.removeFromLeft (w * 2));
     buttons.removeFromLeft (gap);
     doubleButton.setBounds (buttons);
+    r.removeFromBottom (6);
+    syncButton.setBounds (r.removeFromBottom (34)); // its own row, under the level
     r.removeFromBottom (8);
     level.setBounds (r.removeFromBottom (5));
-    r.removeFromBottom (4);
+    r.removeFromBottom (8);
 
     // Icons in the top-right corner; the BPM takes the rest.
     auto icons = r.withHeight (20).withLeft (r.getRight() - 46);
@@ -385,7 +492,6 @@ void MainComponent::resized()
     icons.removeFromLeft (6);
     settingsButton.setBounds (icons);
 
-    bpmLabel.setBounds (r);
-    bpmLabel.setFont (juce::FontOptions ((float) juce::jmin (r.getHeight() * 0.95, r.getWidth() * 0.30), juce::Font::bold));
+    bpmDisplay.setBounds (r.withTrimmedTop (16)); // clear of the icons; the digits fill the rest
     multiplierLabel.setBounds (r.removeFromBottom (22).removeFromRight (60));
 }

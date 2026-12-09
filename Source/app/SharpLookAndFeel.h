@@ -1,11 +1,26 @@
 #pragma once
 
+#include <BinaryData.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 // The app's look: the default dark JUCE style with square corners and no resize frame.
 class SharpLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
+    // Main-window font for the "Font" setting: "normal" (system), "techno" or "minimal".
+    static juce::FontOptions displayFont (const juce::String& style, float height)
+    {
+        static const auto techno = juce::Typeface::createSystemTypefaceFor (BinaryData::BTTechno_ttf,
+                                                                             (size_t) BinaryData::BTTechno_ttfSize);
+        static const auto minimal = juce::Typeface::createSystemTypefaceFor (BinaryData::OutfitLight_ttf,
+                                                                              (size_t) BinaryData::OutfitLight_ttfSize);
+        if (style == "techno")
+            return juce::FontOptions().withTypeface (techno).withHeight (height);
+        if (style == "minimal")
+            return juce::FontOptions().withTypeface (minimal).withHeight (height);
+        return juce::FontOptions (height, juce::Font::bold);
+    }
+
     void drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour& background,
                                bool highlighted, bool down) override
     {
@@ -50,4 +65,17 @@ public:
 
     // The main window resizes from invisible edges; draw nothing for them.
     void drawResizableFrame (juce::Graphics&, int, int, const juce::BorderSize<int>&) override {}
+};
+
+// Main window look: SharpLookAndFeel with button text in the chosen display font. Menus and
+// tooltips keep the plain font, which reads better at small sizes.
+class DisplayLookAndFeel : public SharpLookAndFeel
+{
+public:
+    juce::String style = "techno";
+
+    juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override
+    {
+        return displayFont (style, juce::jmin (17.0f, (float) buttonHeight * 0.5f));
+    }
 };

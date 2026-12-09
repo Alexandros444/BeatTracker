@@ -62,10 +62,12 @@ private:
             setUsingNativeTitleBar (false);
             setTitleBarHeight (0);
             setContentOwned (new MainComponent (engine), true);
-            setResizeLimits (240, 160, 4000, 3000);
             lockSize.referTo (engine.settings.value (ids::lockSize));
             lockSize.addListener (this);
             valueChanged (lockSize);
+            if (auto* content = dynamic_cast<MainComponent*> (getContentComponent()))
+                content->updateResizeLimits (content->minimumHeight());
+            // The saved position and size are restored as they were (within the limits above).
             if (! restoreWindowStateFromString (engine.settings[ids::windowState].toString()))
                 centreWithSize (getWidth(), getHeight());
             setVisible (true);

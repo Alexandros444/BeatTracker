@@ -281,6 +281,8 @@ juce::Component* SettingsComponent::makeDisplayPage()
         toggle (s, ids::lockSize, "Lock window size"),
         toggle (s, ids::showStats, "Show statistics"),
         toggle (s, ids::wholeBpm, "Show BPM as a whole number"),
+        new juce::ChoicePropertyComponent (s.value (ids::fontStyle), "Font", { "Normal", "Techno", "Minimal" },
+                                           { "normal", "techno", "minimal" }),
     });
     return page;
 }

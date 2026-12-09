@@ -59,6 +59,7 @@ BT_ID (highlightColour)
 BT_ID (keepOnTop)
 BT_ID (showStats)
 BT_ID (wholeBpm)
+BT_ID (fontStyle)
 BT_ID (lockSize)
 BT_ID (windowState)
 // Counter
